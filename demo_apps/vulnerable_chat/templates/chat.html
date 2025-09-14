@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>VulnChat - Demo Messaging App</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: #f0f0f0; }
+        .container { max-width: 800px; margin: 0 auto; background: white; border-radius: 10px; padding: 20px; }
+        .header { text-align: center; color: #e74c3c; margin-bottom: 20px; }
+        .warning { background: #fff3cd; border: 1px solid #ffeaa7; padding: 10px; border-radius: 5px; margin-bottom: 20px; }
+        .login-form { margin-bottom: 20px; }
+        .chat-container { display: none; }
+        .messages { height: 400px; overflow-y: auto; border: 1px solid #ddd; padding: 10px; margin-bottom: 10px; background: #f9f9f9; }
+        .message { margin-bottom: 10px; padding: 8px; background: white; border-radius: 5px; }
+        .message-input { width: 70%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; }
+        .send-btn { width: 25%; padding: 10px; background: #3498db; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        .debug-info { background: #ffebee; padding: 10px; margin-top: 20px; border-radius: 5px; font-family: monospace; font-size: 12px; }
+        input, select { padding: 8px; margin: 5px; border: 1px solid #ddd; border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔓 VulnChat - Vulnerable Demo App</h1>
+            <p>Traditional Encryption Demo (Easily Hackable)</p>
+        </div>
+        
+        <div class="warning">
+            ⚠️ <strong>Security Warning:</strong> This app uses weak encryption and has intentional vulnerabilities for educational demonstration.
+        </div>
+        
+        <div class="login-form" id="loginForm">
+            <h3>Join Chat</h3>
+            <input type="text" id="username" placeholder="Enter username" required>
+            <select id="roomSelect">
+                <option value="general">General Chat</option>
+                <option value="private">Private Room</option>
+                <option value="secret">Secret Channel</option>
+            </select>
+            <button onclick="login()">Join Chat</button>
+        </div>
+        
+        <div class="chat-container" id="chatContainer">
+            <h3>Room: <span id="currentRoom"></span> | User: <span id="currentUser"></span></h3>
+            <div class="messages" id="messages"></div>
+            <div>
+                <input type="text" id="messageInput" class="message-input" placeholder="Type your message..." onkeypress="handleKeyPress(event)">
+                <button class="send-btn" onclick="sendMessage()">Send</button>
+            </div>
+            
+            <div class="debug-info">
+                <strong>🔍 Debug Info (Exposed for Demo):</strong><br>
+                Encryption Key: <span id="encryptionKey">Not loaded</span><br>
+                Session ID: <span id="sessionId">Not logged in</span><br>
+                <button onclick="showDebugData()">Show All Messages (Debug Endpoint)</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let currentUser = '';
+        let currentRoom = '';
+        let sessionId = '';
+
+        function login() {
+            const username = document.getElementById('username').value;
+            const room = document.getElementById('roomSelect').value;
+            
+            if (!username) {
+                alert('Please enter a username');
+                return;
+            }
+
+            fetch('/api/login', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: username})
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    alert(data.error);
+                    return;
+                }
+                
+                currentUser = data.username;
+                currentRoom = room;
+                sessionId = data.session_id;
+                
+                document.getElementById('currentUser').textContent = currentUser;
+                document.getElementById('currentRoom').textContent = currentRoom;
+                document.getElementById('sessionId').textContent = sessionId;
+                document.getElementById('encryptionKey').textContent = data.encryption_key;
+                
+                document.getElementById('loginForm').style.display = 'none';
+                document.getElementById('chatContainer').style.display = 'block';
+                
+                initializeSocket();
+                loadMessages();
+            });
+        }
+
+        function initializeSocket() {
+            socket = io();
+            
+            socket.emit('join_room', {
+                room: currentRoom,
+                username: currentUser
+            });
+            
+            socket.on('new_message', function(data) {
+                addMessage(data.username, data.content, data.timestamp);
+            });
+            
+            socket.on('user_joined', function(data) {
+                addSystemMessage(`${data.username} joined the room`);
+            });
+        }
+
+        function loadMessages() {
+            fetch(`/api/messages/${currentRoom}`)
+            .then(response => response.json())
+            .then(messages => {
+                const messagesDiv = document.getElementById('messages');
+                messagesDiv.innerHTML = '';
+                messages.forEach(msg => {
+                    addMessage(msg.username, msg.content, msg.timestamp);
+                });
+            });
+        }
+
+        function sendMessage() {
+            const messageInput = document.getElementById('messageInput');
+            const message = messageInput.value.trim();
+            
+            if (!message) return;
+            
+            socket.emit('send_message', {
+                room: currentRoom,
+                username: currentUser,
+                message: message
+            });
+            
+            messageInput.value = '';
+        }
+
+        function addMessage(username, content, timestamp) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message';
+            
+            const time = new Date(timestamp * 1000).toLocaleTimeString();
+            messageDiv.innerHTML = `<strong>${username}</strong> <small>(${time})</small><br>${content}`;
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function addSystemMessage(message) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message';
+            messageDiv.style.fontStyle = 'italic';
+            messageDiv.style.color = '#666';
+            messageDiv.textContent = message;
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollTop;
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        function showDebugData() {
+            fetch('/api/debug/messages')
+            .then(response => response.json())
+            .then(data => {
+                alert('Debug Data (This exposes everything!):\n\n' + JSON.stringify(data, null, 2));
+            });
+        }
+    </script>
+</body>
+</html>

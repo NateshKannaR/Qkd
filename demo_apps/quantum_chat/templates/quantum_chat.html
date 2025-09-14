@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>QuantumChat - Quantum-Secured Messaging</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .container { max-width: 900px; margin: 0 auto; background: rgba(255,255,255,0.1); border-radius: 15px; padding: 20px; backdrop-filter: blur(10px); }
+        .header { text-align: center; margin-bottom: 20px; }
+        .quantum-badge { background: linear-gradient(45deg, #00ff88, #00ccff); padding: 5px 15px; border-radius: 20px; color: black; font-weight: bold; display: inline-block; margin: 10px; }
+        .security-info { background: rgba(0,255,136,0.2); border: 2px solid #00ff88; padding: 15px; border-radius: 10px; margin-bottom: 20px; }
+        .login-form { margin-bottom: 20px; }
+        .chat-container { display: none; }
+        .messages { height: 400px; overflow-y: auto; border: 2px solid #00ff88; padding: 15px; margin-bottom: 10px; background: rgba(0,0,0,0.3); border-radius: 10px; }
+        .message { margin-bottom: 15px; padding: 10px; background: rgba(255,255,255,0.1); border-radius: 8px; border-left: 4px solid #00ff88; }
+        .quantum-message { border-left-color: #00ccff; background: rgba(0,204,255,0.1); }
+        .message-input { width: 70%; padding: 12px; border: 2px solid #00ff88; border-radius: 8px; background: rgba(255,255,255,0.1); color: white; }
+        .send-btn { width: 25%; padding: 12px; background: linear-gradient(45deg, #00ff88, #00ccff); color: black; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .quantum-status { background: rgba(0,0,0,0.4); padding: 15px; margin-top: 20px; border-radius: 10px; font-family: monospace; font-size: 12px; }
+        .security-level { color: #00ff88; font-weight: bold; }
+        input, select { padding: 10px; margin: 5px; border: 2px solid #00ff88; border-radius: 5px; background: rgba(255,255,255,0.1); color: white; }
+        button { padding: 10px 20px; background: linear-gradient(45deg, #00ff88, #00ccff); color: black; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; margin: 5px; }
+        .comparison-table { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
+        .classical-side { background: rgba(231,76,60,0.2); border: 2px solid #e74c3c; padding: 15px; border-radius: 10px; }
+        .quantum-side { background: rgba(0,255,136,0.2); border: 2px solid #00ff88; padding: 15px; border-radius: 10px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔐⚛️ QuantumChat</h1>
+            <div class="quantum-badge">QUANTUM-SECURED COMMUNICATION</div>
+            <p>Unhackable messaging using Quantum Key Distribution</p>
+        </div>
+        
+        <div class="security-info">
+            <h3>🛡️ Quantum Security Features</h3>
+            <ul>
+                <li>✅ <strong>Quantum Key Distribution (QKD):</strong> Physically secure key exchange</li>
+                <li>✅ <strong>Information-Theoretic Security:</strong> Mathematically unbreakable</li>
+                <li>✅ <strong>Eavesdropping Detection:</strong> Automatic intrusion alerts</li>
+                <li>✅ <strong>Perfect Forward Secrecy:</strong> Keys consumed after use</li>
+                <li>✅ <strong>Quantum Authentication:</strong> Tamper-proof message verification</li>
+            </ul>
+        </div>
+        
+        <div class="login-form" id="loginForm">
+            <h3>🔑 Establish Quantum Channel</h3>
+            <input type="text" id="username" placeholder="Enter username" required>
+            <select id="roomSelect">
+                <option value="quantum_general">Quantum General</option>
+                <option value="quantum_secure">Quantum Secure</option>
+                <option value="quantum_classified">Quantum Classified</option>
+            </select>
+            <button onclick="establishQuantumChannel()">🚀 Initialize Quantum Protocol</button>
+        </div>
+        
+        <div class="chat-container" id="chatContainer">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h3>🌐 Room: <span id="currentRoom"></span> | 👤 User: <span id="currentUser"></span></h3>
+                <div class="security-level" id="securityLevel">QUANTUM SECURED</div>
+            </div>
+            
+            <div class="messages" id="messages"></div>
+            <div>
+                <input type="text" id="messageInput" class="message-input" placeholder="Type quantum-secured message..." onkeypress="handleKeyPress(event)">
+                <button class="send-btn" onclick="sendQuantumMessage()">🔐 Send Quantum</button>
+            </div>
+            
+            <div class="quantum-status">
+                <h4>📊 Quantum Network Status</h4>
+                <div id="quantumStatus">Initializing quantum protocols...</div>
+                <button onclick="refreshQuantumStatus()">🔄 Refresh Status</button>
+                <button onclick="showComparison()">⚖️ Quantum vs Classical</button>
+            </div>
+        </div>
+        
+        <div id="comparisonModal" style="display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); z-index: 1000;">
+            <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80%; max-width: 800px; background: #2c3e50; padding: 20px; border-radius: 15px; color: white;">
+                <h2>⚖️ Security Comparison: Classical vs Quantum</h2>
+                <div class="comparison-table">
+                    <div class="classical-side">
+                        <h3>🔓 Classical Encryption (Vulnerable)</h3>
+                        <ul id="classicalVulns"></ul>
+                    </div>
+                    <div class="quantum-side">
+                        <h3>🔐 Quantum Encryption (Secure)</h3>
+                        <ul id="quantumAdvantages"></ul>
+                    </div>
+                </div>
+                <button onclick="closeComparison()" style="margin-top: 20px;">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let currentUser = '';
+        let currentRoom = '';
+        let quantumEstablished = false;
+
+        function establishQuantumChannel() {
+            const username = document.getElementById('username').value;
+            const room = document.getElementById('roomSelect').value;
+            
+            if (!username) {
+                alert('Please enter a username');
+                return;
+            }
+
+            document.getElementById('quantumStatus').innerHTML = '🔄 Establishing quantum key distribution...';
+
+            fetch('/api/quantum_login', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username: username})
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    alert('Quantum channel establishment failed: ' + data.error);
+                    return;
+                }
+                
+                currentUser = data.username;
+                currentRoom = room;
+                quantumEstablished = true;
+                
+                document.getElementById('currentUser').textContent = currentUser;
+                document.getElementById('currentRoom').textContent = currentRoom;
+                
+                document.getElementById('loginForm').style.display = 'none';
+                document.getElementById('chatContainer').style.display = 'block';
+                
+                updateQuantumStatus(data);
+                initializeQuantumSocket();
+                loadQuantumMessages();
+            })
+            .catch(error => {
+                alert('Quantum protocol initialization failed: ' + error);
+            });
+        }
+
+        function initializeQuantumSocket() {
+            socket = io();
+            
+            socket.emit('quantum_join_room', {
+                room: currentRoom,
+                username: currentUser
+            });
+            
+            socket.on('new_quantum_message', function(data) {
+                addQuantumMessage(data.username, data.content, data.timestamp, data.quantum_secured);
+            });
+            
+            socket.on('quantum_user_joined', function(data) {
+                addSystemMessage(`🔐 ${data.username} joined with quantum security enabled`);
+            });
+            
+            socket.on('error', function(data) {
+                alert('Quantum Error: ' + data.message);
+            });
+        }
+
+        function loadQuantumMessages() {
+            fetch(`/api/quantum_messages/${currentRoom}?username=${currentUser}`)
+            .then(response => response.json())
+            .then(messages => {
+                const messagesDiv = document.getElementById('messages');
+                messagesDiv.innerHTML = '';
+                messages.forEach(msg => {
+                    addQuantumMessage(msg.username, msg.content, msg.timestamp, msg.quantum_secured);
+                });
+            });
+        }
+
+        function sendQuantumMessage() {
+            const messageInput = document.getElementById('messageInput');
+            const message = messageInput.value.trim();
+            
+            if (!message) return;
+            if (!quantumEstablished) {
+                alert('Quantum channel not established!');
+                return;
+            }
+            
+            socket.emit('send_quantum_message', {
+                room: currentRoom,
+                username: currentUser,
+                message: message
+            });
+            
+            messageInput.value = '';
+        }
+
+        function addQuantumMessage(username, content, timestamp, isQuantumSecured) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = isQuantumSecured ? 'message quantum-message' : 'message';
+            
+            const time = new Date(timestamp * 1000).toLocaleTimeString();
+            const securityBadge = isQuantumSecured ? '<span style="color: #00ccff;">🔐 QUANTUM</span>' : '<span style="color: #e74c3c;">🔓 CLASSICAL</span>';
+            
+            messageDiv.innerHTML = `
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <strong>${username}</strong> 
+                    <small>${securityBadge} (${time})</small>
+                </div>
+                <div style="margin-top: 5px;">${content}</div>
+            `;
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function addSystemMessage(message) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message';
+            messageDiv.style.fontStyle = 'italic';
+            messageDiv.style.color = '#00ff88';
+            messageDiv.innerHTML = `<strong>System:</strong> ${message}`;
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function updateQuantumStatus(data) {
+            const statusDiv = document.getElementById('quantumStatus');
+            statusDiv.innerHTML = `
+                <strong>🔐 Quantum Channel Status:</strong> ACTIVE<br>
+                <strong>🔑 Quantum Key Length:</strong> ${data.quantum_key_length} bits<br>
+                <strong>📊 Error Rate:</strong> ${(data.error_rate * 100).toFixed(2)}%<br>
+                <strong>🛡️ Security Level:</strong> ${data.security_level}<br>
+                <strong>⚛️ Entanglement:</strong> ESTABLISHED
+            `;
+        }
+
+        function refreshQuantumStatus() {
+            if (!quantumEstablished) return;
+            
+            fetch(`/api/quantum_status/${currentUser}`)
+            .then(response => response.json())
+            .then(data => {
+                const statusDiv = document.getElementById('quantumStatus');
+                const report = data.security_report;
+                
+                statusDiv.innerHTML = `
+                    <strong>🔐 Quantum Network:</strong> ${data.quantum_status.node_id}<br>
+                    <strong>🔑 Active Keys:</strong> ${Object.keys(data.quantum_status.quantum_keys).length}<br>
+                    <strong>🛡️ Security Level:</strong> ${report.security_level}<br>
+                    <strong>🔍 Intrusion Detection:</strong> ${report.intrusion_detected ? '⚠️ ALERT' : '✅ SECURE'}<br>
+                    <strong>⚛️ Quantum Advantage:</strong> ${data.quantum_advantage.unconditional_security ? 'ACTIVE' : 'INACTIVE'}
+                `;
+            });
+        }
+
+        function showComparison() {
+            fetch('/api/quantum_vs_classical')
+            .then(response => response.json())
+            .then(data => {
+                const classicalList = document.getElementById('classicalVulns');
+                const quantumList = document.getElementById('quantumAdvantages');
+                
+                classicalList.innerHTML = '';
+                quantumList.innerHTML = '';
+                
+                data.classical_vulnerabilities.forEach(vuln => {
+                    const li = document.createElement('li');
+                    li.textContent = vuln;
+                    li.style.color = '#e74c3c';
+                    classicalList.appendChild(li);
+                });
+                
+                data.quantum_advantages.forEach(advantage => {
+                    const li = document.createElement('li');
+                    li.textContent = advantage;
+                    li.style.color = '#00ff88';
+                    quantumList.appendChild(li);
+                });
+                
+                document.getElementById('comparisonModal').style.display = 'block';
+            });
+        }
+
+        function closeComparison() {
+            document.getElementById('comparisonModal').style.display = 'none';
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendQuantumMessage();
+            }
+        }
+    </script>
+</body>
+</html>

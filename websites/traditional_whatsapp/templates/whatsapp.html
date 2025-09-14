@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WhatsApp Clone - Traditional Encryption</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #e5ddd5; }
+        .container { display: flex; height: 100vh; }
+        .sidebar { width: 30%; background: #f0f0f0; border-right: 1px solid #ddd; }
+        .chat-area { width: 70%; background: #e5ddd5; display: flex; flex-direction: column; }
+        .header { background: #075e54; color: white; padding: 15px; display: flex; align-items: center; }
+        .profile-pic { width: 40px; height: 40px; border-radius: 50%; margin-right: 10px; }
+        .contacts { overflow-y: auto; height: calc(100vh - 120px); }
+        .contact { padding: 15px; border-bottom: 1px solid #ddd; cursor: pointer; display: flex; align-items: center; }
+        .contact:hover { background: #f5f5f5; }
+        .contact.active { background: #dcf8c6; }
+        .messages { flex: 1; overflow-y: auto; padding: 20px; }
+        .message { margin-bottom: 10px; max-width: 70%; }
+        .message.sent { margin-left: auto; background: #dcf8c6; }
+        .message.received { background: white; }
+        .message-content { padding: 8px 12px; border-radius: 8px; }
+        .message-input { display: flex; padding: 10px; background: #f0f0f0; }
+        .message-input input { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 20px; }
+        .message-input button { margin-left: 10px; padding: 10px 20px; background: #25d366; color: white; border: none; border-radius: 20px; cursor: pointer; }
+        .login-form { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: flex; align-items: center; justify-content: center; z-index: 1000; }
+        .form-container { background: white; padding: 30px; border-radius: 10px; width: 400px; }
+        .form-container input { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #ddd; border-radius: 5px; }
+        .form-container button { width: 100%; padding: 10px; background: #25d366; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        .debug-panel { background: #ffebee; padding: 10px; margin: 10px; border-radius: 5px; font-size: 12px; }
+        .status { font-size: 12px; color: #666; }
+        .typing { font-style: italic; color: #25d366; }
+    </style>
+</head>
+<body>
+    <div class="login-form" id="loginForm">
+        <div class="form-container">
+            <h2>WhatsApp Clone Login</h2>
+            <input type="text" id="username" placeholder="Username" required>
+            <input type="password" id="password" placeholder="Password" required>
+            <input type="text" id="phone" placeholder="Phone Number" required>
+            <button onclick="login()">Login</button>
+            <button onclick="register()">Register</button>
+            
+            <div class="debug-panel">
+                <strong>🔍 Debug Info (Exposed):</strong><br>
+                Session: <span id="sessionId">None</span><br>
+                Encryption Key: <span id="encKey">None</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="container" id="mainApp" style="display: none;">
+        <div class="sidebar">
+            <div class="header">
+                <img id="userProfilePic" class="profile-pic" src="">
+                <div>
+                    <div id="userName">User</div>
+                    <div class="status">Online</div>
+                </div>
+            </div>
+            <div class="contacts" id="contacts"></div>
+        </div>
+
+        <div class="chat-area">
+            <div class="header" id="chatHeader" style="display: none;">
+                <img id="chatProfilePic" class="profile-pic" src="">
+                <div>
+                    <div id="chatName">Select a chat</div>
+                    <div class="status" id="chatStatus">Click on a contact to start chatting</div>
+                </div>
+            </div>
+            
+            <div class="messages" id="messages"></div>
+            <div class="typing" id="typingIndicator" style="display: none;"></div>
+            
+            <div class="message-input" id="messageInput" style="display: none;">
+                <input type="text" id="messageText" placeholder="Type a message..." onkeypress="handleKeyPress(event)">
+                <button onclick="sendMessage()">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let currentUser = '';
+        let currentChat = '';
+        let sessionId = '';
+
+        function register() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            const phone = document.getElementById('phone').value;
+
+            fetch('/api/register', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username, password, phone})
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    alert(data.error);
+                    return;
+                }
+                handleLoginSuccess(data);
+            });
+        }
+
+        function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+
+            fetch('/api/login', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({username, password})
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    alert(data.error);
+                    return;
+                }
+                handleLoginSuccess(data);
+            });
+        }
+
+        function handleLoginSuccess(data) {
+            currentUser = data.user.username || document.getElementById('username').value;
+            sessionId = data.session_id;
+            
+            document.getElementById('sessionId').textContent = sessionId;
+            document.getElementById('encKey').textContent = data.encryption_key;
+            document.getElementById('userName').textContent = currentUser;
+            document.getElementById('userProfilePic').src = data.user.profile_pic;
+            
+            document.getElementById('loginForm').style.display = 'none';
+            document.getElementById('mainApp').style.display = 'flex';
+            
+            initializeSocket();
+            loadContacts();
+        }
+
+        function initializeSocket() {
+            socket = io();
+            
+            socket.on('new_message', function(data) {
+                if (data.sender !== currentUser) {
+                    addMessage(data.sender, data.content, data.timestamp, 'received');
+                }
+            });
+            
+            socket.on('user_typing', function(data) {
+                document.getElementById('typingIndicator').textContent = `${data.username} is typing...`;
+                document.getElementById('typingIndicator').style.display = 'block';
+            });
+            
+            socket.on('user_stop_typing', function(data) {
+                document.getElementById('typingIndicator').style.display = 'none';
+            });
+        }
+
+        function loadContacts() {
+            fetch(`/api/contacts?user=${currentUser}`)
+            .then(response => response.json())
+            .then(contacts => {
+                const contactsDiv = document.getElementById('contacts');
+                contactsDiv.innerHTML = '';
+                
+                contacts.forEach(contact => {
+                    const contactDiv = document.createElement('div');
+                    contactDiv.className = 'contact';
+                    contactDiv.onclick = () => openChat(contact.username);
+                    
+                    contactDiv.innerHTML = `
+                        <img class="profile-pic" src="${contact.profile_pic}">
+                        <div>
+                            <div><strong>${contact.username}</strong></div>
+                            <div class="status">${contact.status}</div>
+                        </div>
+                    `;
+                    
+                    contactsDiv.appendChild(contactDiv);
+                });
+            });
+        }
+
+        function openChat(contactName) {
+            currentChat = `${currentUser}_${contactName}`;
+            
+            document.getElementById('chatName').textContent = contactName;
+            document.getElementById('chatStatus').textContent = 'Online';
+            document.getElementById('chatHeader').style.display = 'flex';
+            document.getElementById('messageInput').style.display = 'flex';
+            
+            // Mark active contact
+            document.querySelectorAll('.contact').forEach(c => c.classList.remove('active'));
+            event.target.closest('.contact').classList.add('active');
+            
+            socket.emit('join_chat', {chat_id: currentChat, username: currentUser});
+            loadMessages();
+        }
+
+        function loadMessages() {
+            fetch(`/api/messages/${currentChat}?user=${currentUser}`)
+            .then(response => response.json())
+            .then(messages => {
+                const messagesDiv = document.getElementById('messages');
+                messagesDiv.innerHTML = '';
+                
+                messages.forEach(msg => {
+                    addMessage(msg.sender, msg.content, msg.timestamp, 
+                              msg.sender === currentUser ? 'sent' : 'received');
+                });
+            });
+        }
+
+        function sendMessage() {
+            const messageText = document.getElementById('messageText');
+            const content = messageText.value.trim();
+            
+            if (!content || !currentChat) return;
+            
+            socket.emit('send_message', {
+                chat_id: currentChat,
+                sender: currentUser,
+                content: content,
+                type: 'text'
+            });
+            
+            addMessage(currentUser, content, Date.now() / 1000, 'sent');
+            messageText.value = '';
+        }
+
+        function addMessage(sender, content, timestamp, type) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+            
+            const time = new Date(timestamp * 1000).toLocaleTimeString();
+            messageDiv.innerHTML = `
+                <div class="message-content">
+                    <div><strong>${sender}</strong></div>
+                    <div>${content}</div>
+                    <div class="status">${time}</div>
+                </div>
+            `;
+            
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            } else {
+                socket.emit('typing', {chat_id: currentChat, username: currentUser});
+                setTimeout(() => {
+                    socket.emit('stop_typing', {chat_id: currentChat, username: currentUser});
+                }, 1000);
+            }
+        }
+
+        // Debug function to show all data
+        function showDebugData() {
+            fetch('/api/debug/all_data')
+            .then(response => response.json())
+            .then(data => {
+                console.log('All app data:', data);
+                alert('Check console for all exposed data!');
+            });
+        }
+    </script>
+</body>
+</html>
